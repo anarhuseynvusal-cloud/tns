@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tapşırıqlara Nəzarət Sistemi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @media print {
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body, html { background: white; height: auto !important; overflow: visible !important; display: block !important; }
+            .flex.h-screen { display: block !important; height: auto !important; overflow: visible !important; }
+            #content-area { overflow: visible !important; height: auto !important; padding: 0 !important; }
+            .card { border: 1px solid #ddd !important; box-shadow: none !important; break-inside: avoid; page-break-inside: avoid; }
+            tr { break-inside: avoid; page-break-inside: avoid; }
+        }
+        .modal-active { overflow: hidden; }
+        .transition-all { transition: all 0.3s ease; }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-900">
+
+    <div class="flex h-screen overflow-hidden">
+        
+        <!-- Sidebar -->
+        <aside class="w-64 bg-slate-900 text-white flex flex-col no-print">
+            <div class="p-6 flex items-center gap-3 border-b border-slate-800">
+                <div class="bg-blue-600 p-2 rounded-lg">
+                    <i class="fas fa-tasks text-xl"></i>
+                </div>
+                <h1 class="text-lg font-bold leading-tight">Tapşırıqlara<br>Nəzarət Sistemi</h1>
+            </div>
+            <nav class="flex-1 p-4 space-y-2">
+                <button onclick="switchTab('dashboard')" id="btn-dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-600 text-white">
+                    <i class="fas fa-th-large w-5"></i><span>İdarə paneli</span>
+                </button>
+                <button onclick="switchTab('statistics')" id="btn-statistics" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i class="fas fa-chart-bar w-5"></i><span>Statistika</span>
+                </button>
+                <button onclick="switchTab('reports')" id="btn-reports" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i class="fas fa-file-alt w-5"></i><span>Hesabatlar</span>
+                </button>
+            </nav>
+            <div class="p-4 border-t border-slate-800 text-xs text-slate-500 text-center">
+                &copy; 2026 Nəzarət Sistemi
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col min-w-0">
+            
+            <!-- Header -->
+            <header class="bg-white border-b border-gray-200 p-4 flex flex-col md:flex-row justify-between items-center gap-4 z-10 no-print">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="relative">
+                        <i class="fas fa-building absolute left-3 top-3 text-gray-400"></i>
+                        <select id="filter-unit" onchange="renderAll()" class="pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none w-64">
+                            <option value="all">Bütün Şöbələr / Mərkəzlər</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button onclick="openTaskModal()" class="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 shadow-sm no-print">
+                        <i class="fas fa-plus"></i>
+                        <span class="text-sm font-medium">Yeni Tapşırıq</span>
+                    </button>
+                    <button onclick="showOverdueModal()" class="relative p-2 text-gray-500 hover:bg-red-50 hover:text-red-600 rounded-full">
+                        <i class="fas fa-bell text-xl"></i>
+                        <span id="overdue-badge" class="absolute top-1 right-1 h-3 w-3 bg-red-500 rounded-full border-2 border-white hidden"></span>
+                    </button>
+                    <button onclick="window.print()" class="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 shadow-sm">
+                        <i class="fas fa-print"></i>
+                        <span class="text-sm font-medium">Səhifəni Çap Et</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Main Scrollable Area -->
+            <main id="content-area" class="flex-1 overflow-auto p-6">
+                
+                <!-- Print Header (Hidden on screen) -->
+                <div class="hidden print:block mb-8 text-center border-b pb-4">
+                    <h1 class="text-2xl font-bold">Tapşırıqlara Nəzarət Sistemi - Hesabat</h1>
+                    <p id="print-info" class="text-gray-500 mt-1"></p>
+                </div>
+
+                <!-- Tabs Container -->
+                <div id="tab-dashboard" class="tab-content space-y-6">
+                    <!-- Status Buttons -->
+                    <div class="flex flex-wrap gap-3 pb-4 border-b no-print">
+                        <button onclick="setStatusFilter('all')" id="status-all" class="status-btn px-4 py-2 rounded-full text-sm font-bold bg-slate-800 text-white">Hamısı</button>
+                        <button onclick="setStatusFilter('overdue')" id="status-overdue" class="status-btn px-4 py-2 rounded-full text-sm font-bold bg-white text-red-600 border border-red-200 hover:bg-red-50"><i class="fas fa-exclamation-triangle mr-2"></i>Gecikmələr</button>
+                        <button onclick="setStatusFilter('in_progress')" id="status-in_progress" class="status-btn px-4 py-2 rounded-full text-sm font-bold bg-white text-yellow-600 border border-yellow-200 hover:bg-yellow-50"><i class="fas fa-clock mr-2"></i>İcra prosesində</button>
+                        <button onclick="setStatusFilter('completed')" id="status-completed" class="status-btn px-4 py-2 rounded-full text-sm font-bold bg-white text-green-600 border border-green-200 hover:bg-green-50"><i class="fas fa-check-circle mr-2"></i>İcra olunmuş</button>
+                    </div>
+                    <!-- Cards Grid -->
+                    <div id="tasks-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                        <!-- Tasks will be injected here -->
+                    </div>
+                </div>
+
+                <div id="tab-statistics" class="tab-content hidden max-w-4xl mx-auto space-y-8">
+                    <!-- Statistics Bars -->
+                    <div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
+                        <h2 class="text-xl font-bold mb-8 flex items-center gap-2"><i class="fas fa-chart-pie text-blue-600"></i> Ümumi Vəziyyət (Faizlə)</h2>
+                        <div id="stats-bars" class="space-y-8">
+                            <!-- Stats bars injected here -->
+                        </div>
+                    </div>
+                    <!-- Summary Cards -->
+                    <div id="stats-summary" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- Summary cards injected here -->
+                    </div>
+                </div>
+
+                <div id="tab-reports" class="tab-content hidden">
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-4 flex flex-wrap gap-4 items-end no-print">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">Başlanğıc Tarix</label>
+                            <input type="date" id="report-start-date" onchange="renderReports()" class="border p-2 rounded-lg text-sm focus:ring-2 border-gray-200 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">Son Tarix</label>
+                            <input type="date" id="report-end-date" onchange="renderReports()" class="border p-2 rounded-lg text-sm focus:ring-2 border-gray-200 outline-none">
+                        </div>
+                        <button onclick="clearReportFilters()" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg text-sm font-bold hover:bg-gray-200 transition-colors">Filtrləri təmizlə</button>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">ID</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">Tapşırıq</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">Şöbə / Mərkəz</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">İcraçı</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">Son Tarix</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">Status</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs">Qeyd</th>
+                                    <th class="p-4 border-b font-bold text-gray-600 uppercase text-xs no-print text-right">Əməliyyatlar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reports-table-body" class="text-sm">
+                                <!-- Table rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Overdue Modal -->
+    <div id="overdue-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 hidden no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col max-h-[85vh] overflow-hidden">
+            <div class="bg-red-600 p-5 text-white flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-exclamation-circle text-3xl"></i>
+                    <div>
+                        <h2 class="text-xl font-bold">Gecikmiş Tapşırıqlar</h2>
+                        <p class="text-red-100 text-sm">Təcili icra olunmalı olan siyahı</p>
+                    </div>
+                </div>
+                <button onclick="closeModal()" class="text-white/80 hover:text-white"><i class="fas fa-times text-2xl"></i></button>
+            </div>
+            <div id="modal-list" class="p-6 overflow-y-auto bg-gray-50 space-y-4">
+                <!-- Overdue tasks injected here -->
+            </div>
+            <div class="p-4 bg-white border-t text-right">
+                <button onclick="closeModal()" class="bg-slate-800 text-white px-6 py-2 rounded-lg font-bold">Bağla</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Task Form Modal -->
+    <div id="task-form-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 hidden no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full flex flex-col overflow-hidden">
+            <div class="bg-blue-600 p-5 text-white flex justify-between items-center">
+                <h2 class="text-xl font-bold" id="task-modal-title">Yeni Tapşırıq</h2>
+                <button onclick="closeTaskModal()" class="text-white/80 hover:text-white"><i class="fas fa-times text-2xl"></i></button>
+            </div>
+            <div class="p-6 space-y-4 bg-gray-50">
+                <input type="hidden" id="task-id">
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">Tapşırığın adı</label>
+                    <input type="text" id="task-title" class="w-full border p-2.5 rounded-lg focus:ring-2 border-gray-200 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">Şöbə / Mərkəz</label>
+                    <select id="task-unit" class="w-full border p-2.5 rounded-lg focus:ring-2 border-gray-200 outline-none">
+                        <!-- Populated dynamically -->
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">İcraçı</label>
+                    <input type="text" id="task-exec" class="w-full border p-2.5 rounded-lg focus:ring-2 border-gray-200 outline-none">
+                </div>
+                <div class="flex gap-4">
+                    <div class="flex-1">
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Son Tarix</label>
+                        <input type="date" id="task-dueDate" class="w-full border p-2.5 rounded-lg focus:ring-2 border-gray-200 outline-none">
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Status</label>
+                        <select id="task-status" class="w-full border p-2.5 rounded-lg focus:ring-2 border-gray-200 outline-none">
+                            <option value="in_progress">İcra prosesində</option>
+                            <option value="completed">İcra olunmuş</option>
+                            <option value="overdue">Gecikmə</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">Qeyd</label>
+                    <textarea id="task-note" rows="2" class="w-full border p-2.5 rounded-lg focus:ring-2 border-gray-200 outline-none" placeholder="Əlavə qeydlərinizi bura yazın..."></textarea>
+                </div>
+            </div>
+            <div class="p-4 bg-white border-t flex justify-end gap-3">
+                <button onclick="closeTaskModal()" class="px-5 py-2.5 bg-gray-200 rounded-lg text-gray-800 font-bold hover:bg-gray-300 transition-colors">Ləğv et</button>
+                <button onclick="saveTask()" class="px-5 py-2.5 bg-blue-600 rounded-lg text-white font-bold hover:bg-blue-700 transition-colors">Yadda saxla</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Məlumatın işlənməsi və Firebase bağlantısı -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Sizin Firebase konfiqurasiyanız (Ekran görüntüsündən)
+        const firebaseConfig = {
+            apiKey: "AIzaSyCIZ4B0YQ8gKqWJr23iG9eJLf0vevXvoIU",
+            authDomain: "tapshiriqlara-nezaret-sistemi.firebaseapp.com",
+            projectId: "tapshiriqlara-nezaret-sistemi",
+            storageBucket: "tapshiriqlara-nezaret-sistemi.firebasestorage.app",
+            messagingSenderId: "110766582486",
+            appId: "1:110766582486:web:21779e2cdf5305a336b777",
+            measurementId: "G-HVFB714SCT"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        
+        // Məlumatların saxlanılacağı baza kolleksiyası
+        const tasksDocRef = doc(db, 'system_data', 'tasks_list');
+
+        window.unitsList = [
+            "Tədris İnnovasiya Mərkəzi",
+            "Multimedia Texnologiyaları Mərkəzi",
+            "AzScienceNET",
+            "Şöbə 1", "Şöbə 2", "Şöbə 3", "Şöbə 4", "Şöbə 5", "Şöbə 6",
+            "Şöbə 7", "Şöbə 8", "Şöbə 9", "Şöbə 10", "Şöbə 11", "Şöbə 12",
+            "Şöbə 13", "İnzibati İdarəetmə Aparatı"
+        ];
+
+        // İlkin məlumatlar (əgər yaddaş boşdursa istifadə olunacaq)
+        window.initialTasks = [
+            { id: 1, title: 'Serverlərin illik baxışı və yenilənməsi', unit: 'AzScienceNET', status: 'overdue', dueDate: '2026-03-10', exec: 'Əli Məmmədov', note: 'Köhnə serverlərdə problemlər var' },
+            { id: 2, title: 'Aylıq maliyyə hesabatının hazırlanması', unit: 'Şöbə 1', status: 'in_progress', dueDate: '2026-03-20', exec: 'Aygün Əliyeva', note: '' },
+            { id: 3, title: 'Yeni işçilər üçün təlim proqramı', unit: 'Tədris İnnovasiya Mərkəzi', status: 'completed', dueDate: '2026-03-05', exec: 'Vüqar Həsənov', note: 'Materiallar çap edilib' },
+            { id: 4, title: 'Təhlükəsizlik kameralarının quraşdırılması', unit: 'Multimedia Texnologiyaları Mərkəzi', status: 'overdue', dueDate: '2026-03-12', exec: 'Rəşad Quliyev', note: '' },
+            { id: 5, title: 'Şəbəkə infrastrukturunun optimallaşdırılması', unit: 'AzScienceNET', status: 'in_progress', dueDate: '2026-03-25', exec: 'Səid Rəhimov', note: '' },
+            { id: 6, title: 'Maaşların hesablanması və köçürülməsi', unit: 'Şöbə 2', status: 'completed', dueDate: '2026-03-01', exec: 'Nigar Cəfərova', note: '' },
+            { id: 7, title: 'Kondisionerlərin təmiri', unit: 'Şöbə 3', status: 'overdue', dueDate: '2026-03-14', exec: 'Orxan Səfərov', note: '' },
+            { id: 8, title: 'Veb saytın yeni versiyasının testi', unit: 'Şöbə 4', status: 'in_progress', dueDate: '2026-03-18', exec: 'Leyla Əhmədova', note: '' },
+        ];
+
+        window.tasks = [];
+        window.currentStatusFilter = 'all';
+
+        // İkiqat yaddaşa yazma (Həm kompüterə, həm buluda)
+        window.saveData = function() {
+            localStorage.setItem('control_system_tasks', JSON.stringify(window.tasks));
+            setDoc(tasksDocRef, { tasks: window.tasks }).catch(e => {
+                console.error("Buluda yazma xətası (Firebase Security Rules qapalıdır):", e);
+            });
+        }
+
+        window.switchTab = function(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-btn').forEach(el => {
+                el.classList.remove('bg-blue-600', 'text-white');
+                el.classList.add('text-slate-400');
+            });
+            document.getElementById('btn-' + tabId).classList.add('bg-blue-600', 'text-white');
+            document.getElementById('btn-' + tabId).classList.remove('text-slate-400');
+            
+            window.renderAll();
+        }
+
+        window.setStatusFilter = function(status) {
+            window.currentStatusFilter = status;
+            document.querySelectorAll('.status-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-800', 'text-white', 'bg-red-600', 'bg-yellow-500', 'bg-green-600');
+                btn.classList.add('bg-white');
+            });
+            
+            const activeBtn = document.getElementById('status-' + status);
+            if (status === 'all') activeBtn.classList.add('bg-slate-800', 'text-white');
+            else if (status === 'overdue') activeBtn.classList.add('bg-red-600', 'text-white');
+            else if (status === 'in_progress') activeBtn.classList.add('bg-yellow-500', 'text-white');
+            else if (status === 'completed') activeBtn.classList.add('bg-green-600', 'text-white');
+            
+            window.renderDashboard();
+        }
+
+        window.getFilteredTasks = function() {
+            const unit = document.getElementById('filter-unit').value;
+            return window.tasks.filter(t => {
+                return unit === 'all' || t.unit === unit;
+            });
+        }
+
+        window.renderDashboard = function() {
+            const tasksList = window.getFilteredTasks().filter(t => window.currentStatusFilter === 'all' || t.status === window.currentStatusFilter);
+            const grid = document.getElementById('tasks-grid');
+            grid.innerHTML = '';
+
+            if (tasksList.length === 0) {
+                grid.innerHTML = '<div class="col-span-full py-12 text-center text-gray-400">Tapşırıq tapılmadı</div>';
+                return;
+            }
+
+            tasksList.forEach(task => {
+                const statusConfig = {
+                    overdue: { bg: 'bg-red-100 text-red-700', text: 'Gecikmə', icon: 'fa-exclamation-triangle' },
+                    in_progress: { bg: 'bg-yellow-100 text-yellow-700', text: 'İcra prosesində', icon: 'fa-clock' },
+                    completed: { bg: 'bg-green-100 text-green-700', text: 'İcra olunmuş', icon: 'fa-check-circle' }
+                };
+                const config = statusConfig[task.status];
+
+                grid.innerHTML += `
+                    <div class="card bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col h-full hover:shadow-md transition-shadow">
+                        <div class="flex justify-between items-start mb-3">
+                            <span class="px-2 py-1 rounded text-xs font-bold ${config.bg}"><i class="fas ${config.icon} mr-1"></i> ${config.text}</span>
+                            <span class="text-xs text-gray-400 font-mono">#${task.id}</span>
+                        </div>
+                        <h3 class="font-bold text-gray-800 mb-4 flex-1">${task.title}</h3>
+                        <div class="space-y-2 text-xs text-gray-500">
+                            <div class="flex justify-between"><span>Şöbə/Mərkəz:</span><span class="text-gray-700 font-semibold text-right">${task.unit}</span></div>
+                            <div class="flex justify-between"><span>İcraçı:</span><span class="text-gray-700 font-semibold text-right">${task.exec}</span></div>
+                            <div class="flex justify-between border-t pt-2 mt-2 font-bold">
+                                <span>Son tarix:</span>
+                                <span class="${task.status === 'overdue' ? 'text-red-600' : 'text-gray-800'}">${task.dueDate}</span>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex gap-2 border-t pt-3 border-gray-100 no-print">
+                            <select onchange="changeStatus(${task.id}, this.value)" class="text-xs border rounded p-1 bg-gray-50 flex-1 outline-none focus:border-blue-500 ${task.status === 'overdue' ? 'text-red-600 font-bold' : (task.status === 'completed' ? 'text-green-600 font-bold' : 'text-yellow-600 font-bold')}">
+                                <option value="in_progress" ${task.status==='in_progress'?'selected':''} class="text-yellow-600">İcra prosesində</option>
+                                <option value="completed" ${task.status==='completed'?'selected':''} class="text-green-600">İcra olunmuş</option>
+                                <option value="overdue" ${task.status==='overdue'?'selected':''} class="text-red-600">Gecikmə</option>
+                            </select>
+                            <button onclick="openTaskModal(${task.id})" class="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors" title="Redaktə et"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteTask(${task.id})" class="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors" title="Sil"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        window.renderStatistics = function() {
+            const tasksToStat = window.getFilteredTasks();
+            const total = tasksToStat.length;
+            const overdue = tasksToStat.filter(t => t.status === 'overdue').length;
+            const inProgress = tasksToStat.filter(t => t.status === 'in_progress').length;
+            const completed = tasksToStat.filter(t => t.status === 'completed').length;
+
+            const getPct = (val) => total === 0 ? 0 : Math.round((val / total) * 100);
+
+            const statsArea = document.getElementById('stats-bars');
+            statsArea.innerHTML = `
+                ${window.renderBar('Gecikmələr', getPct(overdue), overdue, 'bg-red-500', 'fa-exclamation-triangle')}
+                ${window.renderBar('İcra prosesində', getPct(inProgress), inProgress, 'bg-yellow-400', 'fa-clock')}
+                ${window.renderBar('İcra olunmuş', getPct(completed), completed, 'bg-green-500', 'fa-check-circle')}
+            `;
+
+            const summary = document.getElementById('stats-summary');
+            summary.innerHTML = `
+                <div class="bg-red-50 p-6 rounded-2xl border border-red-100 flex justify-between items-center">
+                    <div><p class="text-red-800 font-bold mb-1">Gecikmələr</p><h3 class="text-3xl font-black text-red-600">${overdue}</h3></div>
+                    <i class="fas fa-exclamation-triangle text-3xl text-red-200"></i>
+                </div>
+                <div class="bg-yellow-50 p-6 rounded-2xl border border-yellow-100 flex justify-between items-center">
+                    <div><p class="text-yellow-800 font-bold mb-1">Prosesdə</p><h3 class="text-3xl font-black text-yellow-600">${inProgress}</h3></div>
+                    <i class="fas fa-clock text-3xl text-yellow-200"></i>
+                </div>
+                <div class="bg-green-50 p-6 rounded-2xl border border-green-100 flex justify-between items-center">
+                    <div><p class="text-green-800 font-bold mb-1">İcra olunmuş</p><h3 class="text-3xl font-black text-green-600">${completed}</h3></div>
+                    <i class="fas fa-check-circle text-3xl text-green-200"></i>
+                </div>
+            `;
+        }
+
+        window.renderBar = function(label, pct, count, colorClass, icon) {
+            return `
+                <div>
+                    <div class="flex justify-between items-end mb-2">
+                        <div class="flex items-center gap-2 font-bold text-gray-700"><i class="fas ${icon} ${colorClass.replace('bg-', 'text-')}"></i> ${label}</div>
+                        <div class="text-right"><span class="text-2xl font-black">${pct}%</span> <span class="text-gray-400 text-xs ml-1">(${count} ədəd)</span></div>
+                    </div>
+                    <div class="w-full bg-gray-100 h-4 rounded-full overflow-hidden">
+                        <div class="${colorClass} h-full transition-all duration-1000" style="width: ${pct}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.renderReports = function() {
+            let tasksList = window.getFilteredTasks();
+            
+            const startDate = document.getElementById('report-start-date')?.value;
+            const endDate = document.getElementById('report-end-date')?.value;
+            
+            if (startDate) {
+                tasksList = tasksList.filter(t => t.dueDate >= startDate);
+            }
+            if (endDate) {
+                tasksList = tasksList.filter(t => t.dueDate <= endDate);
+            }
+
+            const tbody = document.getElementById('reports-table-body');
+            tbody.innerHTML = '';
+            
+            tasksList.forEach(t => {
+                const statusConfig = {
+                    overdue: 'bg-red-100 text-red-700 border-red-200',
+                    in_progress: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+                    completed: 'bg-green-100 text-green-700 border-green-200'
+                };
+                const statusText = { overdue: 'Gecikmə', in_progress: 'Prosesdə', completed: 'Tamamlanıb' };
+
+                tbody.innerHTML += `
+                    <tr class="border-b hover:bg-gray-50">
+                        <td class="p-4 font-mono text-gray-400">#${t.id}</td>
+                        <td class="p-4 font-bold text-gray-800">${t.title}</td>
+                        <td class="p-4"><div>${t.unit}</div></td>
+                        <td class="p-4 font-medium">${t.exec}</td>
+                        <td class="p-4">${t.dueDate}</td>
+                        <td class="p-4">
+                            <select onchange="changeStatus(${t.id}, this.value)" class="px-2 py-1 rounded text-[10px] font-black uppercase border outline-none ${statusConfig[t.status]} no-print">
+                                <option value="in_progress" ${t.status==='in_progress'?'selected':''}>Prosesdə</option>
+                                <option value="completed" ${t.status==='completed'?'selected':''}>Tamamlanıb</option>
+                                <option value="overdue" ${t.status==='overdue'?'selected':''}>Gecikmə</option>
+                            </select>
+                            <span class="hidden print-only px-2 py-1 rounded text-[10px] font-black uppercase border ${statusConfig[t.status]}">${statusText[t.status]}</span>
+                        </td>
+                        <td class="p-4 text-xs text-gray-600 whitespace-normal break-words min-w-[200px]">${t.note || '-'}</td>
+                        <td class="p-4 text-right no-print">
+                            <button onclick="openTaskModal(${t.id})" class="text-blue-600 hover:bg-blue-50 p-1.5 rounded mr-1" title="Redaktə et"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteTask(${t.id})" class="text-red-600 hover:bg-red-50 p-1.5 rounded" title="Sil"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        window.clearReportFilters = function() {
+            if(document.getElementById('report-start-date')) document.getElementById('report-start-date').value = '';
+            if(document.getElementById('report-end-date')) document.getElementById('report-end-date').value = '';
+            window.renderReports();
+        }
+
+        window.showOverdueModal = function() {
+            const overdues = window.tasks.filter(t => t.status === 'overdue');
+            if (overdues.length === 0) {
+                window.closeModal();
+                return;
+            }
+            
+            const list = document.getElementById('modal-list');
+            list.innerHTML = '';
+            
+            overdues.forEach(t => {
+                list.innerHTML += `
+                    <div class="bg-white p-4 rounded-xl border-l-4 border-red-500 shadow-sm flex flex-col md:flex-row justify-between items-center gap-4">
+                        <div class="flex-1">
+                            <h4 class="font-bold text-gray-800">${t.title}</h4>
+                            <p class="text-xs text-gray-500">${t.unit}</p>
+                            <p class="text-xs font-bold text-blue-600 mt-1">İcraçı: ${t.exec}</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="text-center bg-red-50 px-3 py-1 rounded border border-red-100">
+                                <div class="text-[10px] text-red-800 font-black uppercase">Son Tarix</div>
+                                <div class="font-bold text-red-600">${t.dueDate}</div>
+                            </div>
+                            <button onclick="changeStatus(${t.id}, 'completed'); showOverdueModal();" class="bg-green-100 text-green-700 p-2 rounded hover:bg-green-200 transition-colors" title="İcra olundu kimi işarələ"><i class="fas fa-check"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            document.getElementById('overdue-modal').classList.remove('hidden');
+            document.body.classList.add('modal-active');
+        }
+
+        window.closeModal = function() {
+            document.getElementById('overdue-modal').classList.add('hidden');
+            document.body.classList.remove('modal-active');
+        }
+
+        window.changeStatus = function(id, newStatus) {
+            const index = window.tasks.findIndex(t => t.id === id);
+            if (index !== -1) {
+                window.tasks[index].status = newStatus;
+                window.saveData(); 
+                window.renderAll();
+            }
+        }
+
+        window.deleteTask = function(id) {
+            if (confirm("Bu tapşırığı silmək istədiyinizə əminsiniz?")) {
+                window.tasks = window.tasks.filter(t => t.id !== id);
+                window.saveData(); 
+                window.renderAll();
+            }
+        }
+
+        window.openTaskModal = function(id = null) {
+            if (id) {
+                const task = window.tasks.find(t => t.id === id);
+                document.getElementById('task-modal-title').innerText = "Tapşırığı Redaktə Et";
+                document.getElementById('task-id').value = task.id;
+                document.getElementById('task-title').value = task.title;
+                document.getElementById('task-unit').value = task.unit;
+                document.getElementById('task-exec').value = task.exec;
+                document.getElementById('task-dueDate').value = task.dueDate;
+                document.getElementById('task-status').value = task.status;
+                document.getElementById('task-note').value = task.note || "";
+            } else {
+                document.getElementById('task-modal-title').innerText = "Yeni Tapşırıq";
+                document.getElementById('task-id').value = "";
+                document.getElementById('task-title').value = "";
+                document.getElementById('task-unit').value = window.unitsList[0];
+                document.getElementById('task-exec').value = "";
+                document.getElementById('task-dueDate').value = "";
+                document.getElementById('task-status').value = "in_progress";
+                document.getElementById('task-note').value = "";
+            }
+            document.getElementById('task-form-modal').classList.remove('hidden');
+            document.body.classList.add('modal-active');
+        }
+
+        window.closeTaskModal = function() {
+            document.getElementById('task-form-modal').classList.add('hidden');
+            document.body.classList.remove('modal-active');
+        }
+
+        window.saveTask = function() {
+            const id = document.getElementById('task-id').value;
+            const title = document.getElementById('task-title').value;
+            const unit = document.getElementById('task-unit').value;
+            const exec = document.getElementById('task-exec').value;
+            const dueDate = document.getElementById('task-dueDate').value;
+            const status = document.getElementById('task-status').value;
+            const note = document.getElementById('task-note').value;
+            
+            if (!title || !exec || !dueDate) {
+                alert("Zəhmət olmasa bütün xanaları doldurun!");
+                return;
+            }
+            
+            if (id) {
+                const index = window.tasks.findIndex(t => t.id == id);
+                window.tasks[index] = { ...window.tasks[index], title, unit, exec, dueDate, status, note };
+            } else {
+                const newId = window.tasks.length > 0 ? Math.max(...window.tasks.map(t => t.id)) + 1 : 1;
+                window.tasks.push({ id: newId, title, unit, exec, dueDate, status, note });
+            }
+            
+            window.saveData(); 
+            window.closeTaskModal();
+            window.renderAll();
+        }
+
+        window.renderAll = function() {
+            window.renderDashboard();
+            window.renderStatistics();
+            window.renderReports();
+            
+            // Print info update
+            const unit = document.getElementById('filter-unit').value;
+            document.getElementById('print-info').innerText = `Filtrlər: ${unit === 'all' ? 'Bütün Şöbələr / Mərkəzlər' : unit}`;
+            
+            // Notification badge
+            const hasOverdue = window.tasks.some(t => t.status === 'overdue');
+            document.getElementById('overdue-badge').classList.toggle('hidden', !hasOverdue);
+        }
+
+        // İLKİN YÜKLƏNMƏ: Əvvəlcə brauzer yaddaşındakı (əgər varsa) məlumatları göstərir ki, sistem boş qalmasın
+        const localData = localStorage.getItem('control_system_tasks');
+        if (localData) {
+            window.tasks = JSON.parse(localData);
+        } else {
+            window.tasks = [...window.initialTasks];
+        }
+
+        // Firebase-dən real-vaxt oxuma (Bu, buludda dəyişiklik olanda sizin ekranı anında yeniləyəcək)
+        let isFirstLoad = true;
+        onSnapshot(tasksDocRef, (docSnap) => {
+            if (docSnap.exists()) {
+                window.tasks = docSnap.data().tasks || [];
+                localStorage.setItem('control_system_tasks', JSON.stringify(window.tasks)); // Gələn məlumatı kompüterə də yazır
+            } else {
+                if (isFirstLoad) {
+                    window.saveData(); 
+                }
+            }
+            window.renderAll();
+
+            if (isFirstLoad && window.tasks.some(t => t.status === 'overdue')) {
+                setTimeout(window.showOverdueModal, 1000);
+            }
+            isFirstLoad = false;
+        }, (error) => {
+            console.error("Buluddan oxuma xətası:", error);
+        });
+
+        // Səhifə tam yükləndikdə menyuları hazırlayır
+        window.onload = () => {
+            const unitSelect = document.getElementById('filter-unit');
+            const taskUnitSelect = document.getElementById('task-unit');
+            
+            let optionsHTML = '';
+            window.unitsList.forEach(u => {
+                optionsHTML += `<option value="${u}">${u}</option>`;
+            });
+            
+            unitSelect.innerHTML += optionsHTML;
+            if (taskUnitSelect) taskUnitSelect.innerHTML = optionsHTML;
+            
+            window.renderAll();
+        };
+    </script>
+</body>
+</html>
